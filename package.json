@@ -1,0 +1,14 @@
+{
+  "name": "cartel-de-fotos",
+  "version": "1.0.0",
+  "description": "Cartel colaborativo de fotos para un evento: cada uno arma su versión y se imprimen las fotos al tamaño real.",
+  "license": "MIT",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/humo.js"
+  }
+}

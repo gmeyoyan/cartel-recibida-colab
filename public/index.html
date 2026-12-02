@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:,">
+<title>Cartel de fotos</title>
+<link rel="preload" href="/fuentes/dm-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/estilos.css">
+<script src="/cartel.js" defer></script>
+<script src="/imprimir.js" defer></script>
+</head>
+<body>
+
+<div id="login" hidden>
+  <form id="form-login">
+    <h1 class="titulo-cartel">Cartel de fotos</h1>
+    <p class="suave">Armá tu versión del cartel con las fotos de todos. Podés sumar las tuyas.</p>
+    <label>Tu nombre <input id="in-nombre" maxlength="40" autocomplete="given-name" autocapitalize="words" required></label>
+    <label id="lab-clave">Clave del grupo <input id="in-clave" type="password" autocomplete="current-password"></label>
+    <p class="error" id="err-login" role="alert"></p>
+    <button class="btn principal" type="submit">Entrar</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <h1 class="titulo-cartel">Cartel de fotos</h1>
+    <nav role="tablist">
+      <button id="tab-org" role="tab" aria-selected="false" hidden>Organizar</button>
+      <button id="tab-armar" role="tab" aria-selected="true">Armar</button>
+      <button id="tab-prop" role="tab" aria-selected="false">Propuestas <span id="n-prop"></span></button>
+    </nav>
+    <span id="quien"></span>
+  </header>
+
+  <main id="vista-armar">
+    <aside id="panel-fotos">
+      <div class="panel-cab">
+        <h2>Fotos de todos <span id="n-fotos" class="suave"></span></h2>
+        <label class="btn principal" for="subir">Subir fotos</label>
+        <input type="file" id="subir" accept="image/*" multiple hidden>
+      </div>
+      <p id="ayuda-pool">Tocá una foto para ponerla en el cartel. Las que subas las ven todos.</p>
+      <div id="estado-subida" role="status"></div>
+      <div id="grilla-fotos"></div>
+    </aside>
+
+    <aside id="panel-org" hidden>
+      <section class="org-sec">
+        <h2>1. El cartel</h2>
+        <label class="campo">Título <input id="o-titulo" maxlength="80"></label>
+        <div class="campo">Medida (cm)
+          <div class="fila">
+            <input id="o-ancho" type="number" min="10" max="500" step="0.5" inputmode="decimal" aria-label="Ancho en cm">
+            <span>×</span>
+            <input id="o-alto" type="number" min="10" max="500" step="0.5" inputmode="decimal" aria-label="Alto en cm">
+            <span class="suave">ancho × alto</span>
+          </div>
+        </div>
+        <div class="campo">Fondo
+          <div class="fila">
+            <label class="fila chico"><input type="radio" name="o-fondo" value="color" id="o-fondo-color"> Color</label>
+            <input type="color" id="o-color" value="#ffffff" aria-label="Color de fondo">
+            <label class="fila chico"><input type="radio" name="o-fondo" value="imagen" id="o-fondo-imagen"> Imagen</label>
+          </div>
+          <div class="fila">
+            <label class="btn" for="o-subir-fondo">Subir imagen</label>
+            <input type="file" id="o-subir-fondo" accept="image/png,image/jpeg,image/svg+xml,.svg" hidden>
+            <button class="btn peligro" id="o-quitar-fondo" hidden>Quitar imagen</button>
+          </div>
+          <p class="nota" id="o-fondo-nota">PNG, JPG o SVG. Se estira a la medida del cartel. Si es un SVG con letras, pasá los textos a trazos (curvas).</p>
+        </div>
+        <button class="btn" id="o-texto"><span class="ic">T</span> Agregar texto</button>
+        <p class="nota" id="o-guardado" role="status"></p>
+      </section>
+
+      <section class="org-sec">
+        <h2>2. Clave del grupo</h2>
+        <p class="nota">La necesita cada uno para entrar. Mandala junto con el link.</p>
+        <div class="fila">
+          <input id="o-clave" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Elegí una clave">
+          <button class="btn" id="o-guardar-clave">Guardar</button>
+        </div>
+        <label class="fila chico">El link se cierra solo a las
+          <input id="o-horas" type="number" min="1" max="720" step="1" class="corto"> horas</label>
+        <p class="nota" id="o-clave-estado" role="status"></p>
+      </section>
+
+      <section class="org-sec">
+        <h2>3. Link para el grupo</h2>
+        <div id="t-cerrado" hidden>
+          <button class="btn principal" id="o-abrir">Abrir link para el grupo</button>
+          <p class="nota" id="o-abrir-nota"></p>
+        </div>
+        <div id="t-abriendo" hidden><p class="nota">Abriendo el link… tarda unos segundos.</p></div>
+        <div id="t-abierto" hidden>
+          <a id="o-url" target="_blank" rel="noopener"></a>
+          <canvas id="o-qr" width="232" height="232" aria-label="Código QR del link"></canvas>
+          <div class="fila">
+            <button class="btn principal" id="o-copiar">Copiar mensaje para el grupo</button>
+            <button class="btn" id="o-cerrar">Cerrar link</button>
+          </div>
+          <p class="nota" id="o-cierra"></p>
+        </div>
+        <div id="t-sin" hidden>
+          <p class="nota">Para abrir el link hace falta instalar <b>cloudflared</b>. En una terminal:</p>
+          <code id="o-instalar"></code>
+          <div class="fila">
+            <button class="btn" id="o-copiar-cmd">Copiar comando</button>
+            <button class="btn" id="o-reintentar">Probar de nuevo</button>
+          </div>
+        </div>
+        <div id="t-error" hidden>
+          <p class="error" id="o-error"></p>
+          <button class="btn" id="o-reintentar2">Probar de nuevo</button>
+        </div>
+        <p class="nota" id="o-tunel-msg" role="status"></p>
+      </section>
+
+      <section class="org-sec">
+        <h2>4. Datos</h2>
+        <p class="nota" id="o-datos"></p>
+      </section>
+    </aside>
+
+    <div id="divisor" role="separator" aria-orientation="vertical" title="Arrastrá para cambiar el ancho"></div>
+
+    <section id="zona">
+      <div class="barra" id="barra-cartel">
+        <button class="btn" id="b-deshacer" disabled title="Deshacer (Ctrl+Z)" aria-label="Deshacer"><span class="ic">↶</span></button>
+        <button class="btn" id="b-rehacer" disabled title="Rehacer (Ctrl+Y)" aria-label="Rehacer"><span class="ic">↷</span></button>
+        <button class="btn" id="b-texto" title="Agregar un texto"><span class="ic">T</span> Texto</button>
+        <button class="btn solo-grupo" id="b-nuevo" title="Sacar todo del cartel" aria-label="Vaciar"><span class="ic">🗑</span><span class="txt-largo"> Vaciar</span></button>
+        <button class="btn" id="b-ajustar" disabled title="Ver el cartel entero (también: doble clic en un lugar vacío)"><span class="ic">⤢</span><span class="txt-largo"> Ajustar</span> <span id="zoom-n"></span></button>
+        <span class="sep"></span>
+        <button class="btn solo-grupo" id="b-pdf" title="Fotos para imprimir (PDF a tamaño real)"><span class="ic">🖨</span><span class="txt-largo"> Fotos para imprimir</span></button>
+        <button class="btn principal solo-grupo" id="b-exportar">Publicar<span class="txt-largo"> y guardar</span></button>
+      </div>
+      <div id="aviso-medida" hidden role="status">
+        <span id="aviso-medida-txt"></span>
+        <button class="btn principal" id="b-medida-ajustar">Ajustar a la nueva medida</button>
+        <button class="btn" id="b-medida-dejar">Dejar como está</button>
+      </div>
+      <div class="barra" id="barra-item">
+        <span class="vacio" id="item-vacio"></span>
+        <span class="grupo" id="g-recorte" hidden>
+          <button class="btn principal" data-acc="recortar-fin">Listo</button>
+          <button class="btn" data-acc="sin-recorte">Quitar recorte</button>
+          <span class="vacio nowrap">Arrastrá las barritas de los bordes</span>
+        </span>
+        <span class="grupo" id="g-texto" hidden>
+          <input id="t-texto" maxlength="200" aria-label="Texto" placeholder="Escribí acá">
+          <select id="t-fuente" aria-label="Fuente"></select>
+          <input type="color" id="t-color" aria-label="Color del texto">
+        </span>
+        <span class="grupo" id="g-foto" hidden>
+          <button class="btn" data-acc="recortar"><span class="ic">✂</span> Recortar</button>
+          <button class="btn" data-acc="espejo"><span class="ic">⇋</span> Espejo</button>
+        </span>
+        <span class="grupo" id="g-comun" hidden>
+          <span class="div"></span>
+          <button class="btn" data-acc="frente" title="Traer adelante">Adelante</button>
+          <button class="btn" data-acc="fondo" title="Mandar atrás">Atrás</button>
+          <button class="btn" data-acc="duplicar">Duplicar</button>
+          <button class="btn peligro" data-acc="quitar">Quitar</button>
+        </span>
+      </div>
+      <div id="lienzo-wrap">
+        <div id="escena">
+          <canvas id="base"></canvas>
+          <div id="capa"></div>
+          <div id="sel" hidden><span data-h="del" title="Quitar" aria-label="Quitar"></span><span data-h="rot"></span><span data-h="esq"></span><span data-h="cl"></span><span data-h="cr"></span><span data-h="ct"></span><span data-h="cb"></span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <main id="vista-propuestas" hidden>
+    <p>Lo que fue publicando cada uno. Abrí una para verla grande, o usala como base para armar la tuya.</p>
+    <div id="grilla-prop"></div>
+  </main>
+</div>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-caja" role="dialog" aria-modal="true" aria-labelledby="modal-tit">
+    <h2 id="modal-tit">Tu cartel</h2>
+    <img id="modal-img" alt="Vista previa del cartel">
+    <div class="acciones">
+      <button class="btn principal" id="m-copiar" hidden>Copiar imagen</button>
+      <button class="btn" id="m-compartir" hidden>Compartir</button>
+      <a class="btn" id="m-descargar" download="cartel.jpg">Descargar</a>
+      <button class="btn" id="m-pdf">Fotos para imprimir (PDF)</button>
+      <button class="btn" id="m-cerrar">Seguir editando</button>
+    </div>
+    <p id="modal-estado" role="status"></p>
+  </div>
+</div>
+
+<div id="modal-pdf" class="modal" hidden>
+  <div class="modal-caja angosta" role="dialog" aria-modal="true" aria-labelledby="pdf-tit">
+    <h2 id="pdf-tit">Fotos para imprimir</h2>
+    <p class="suave chico">Un PDF con cada foto a su tamaño real en el cartel (con tu recorte y espejo), lista para imprimir, recortar y pegar.</p>
+    <label class="fila negrita">Papel
+      <select id="pdf-papel">
+        <option value="a4">A4</option><option value="a3">A3</option><option value="carta">Carta</option>
+      </select>
+    </label>
+    <div class="acciones">
+      <button class="btn principal" id="pdf-generar">Descargar PDF</button>
+      <a class="btn" id="pdf-link" hidden>Descargar de nuevo</a>
+      <button class="btn" id="pdf-cerrar">Cerrar</button>
+    </div>
+    <p id="pdf-estado" role="status"></p>
+    <ul id="pdf-avisos"></ul>
+  </div>
+</div>
+
+<div id="aviso" hidden role="status"></div>
+</body>
+</html>
