@@ -89,8 +89,11 @@ function sesionValida(t) {
 const FUENTES = new Set(['lilita', 'anton', 'pacifico', 'fredoka', 'dmsans']);
 const CARTEL_INICIAL = {
   v: 1, rev: 1, titulo: 'Cartel de fotos', ancho: 100, alto: 70, banda: 13,
-  fondo: { tipo: 'color', color: '#f4efe6' },
-  textos: [{ id: 't1', texto: '¡Felicidades!', fuente: 'lilita', color: '#c8508a', x: 50, y: 6.5, tam: 9, rot: 0 }],
+  fondo: { tipo: 'color', color: '#2f5aa8' },
+  textos: [
+    { id: 't1', texto: 'Lic. Compu', fuente: 'lilita', color: '#ffffff', x: 50, y: 6.5, tam: 8, rot: 0 },
+    { id: 't2', texto: 'Juan Carlos', fuente: 'lilita', color: '#ffd23f', x: 50, y: 63.5, tam: 8, rot: 0 },
+  ],
 };
 let cartel = null; // se carga más abajo, cuando ya están las funciones de validación
 

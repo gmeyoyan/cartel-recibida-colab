@@ -201,7 +201,7 @@ async function main() {
     assert.strictEqual(c0.titulo, 'Cartel de fotos');
     assert.strictEqual(c0.rev, 1);
     assert.deepStrictEqual([c0.ancho, c0.alto, c0.banda], [100, 70, 13]);
-    assert.deepStrictEqual(c0.fondo, { tipo: 'color', color: '#f4efe6' });
+    assert.deepStrictEqual(c0.fondo, { tipo: 'color', color: '#2f5aa8' });
     assert.strictEqual((await pedir('GET', '/api/cartel', { remoto: true })).status, 401);
     const t = { id: 't1', texto: 'Hola', fuente: 'anton', color: '#112233', x: 30, y: 10, tam: 5, rot: 0 };
     const ok = { titulo: 'Cumple', ancho: 60, alto: 40, textos: [t] };
