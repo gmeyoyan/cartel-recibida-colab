@@ -14,7 +14,7 @@ Para armar entre todos un cartel con fotos para un evento (un cumple, una gradua
 
 1. En la carpeta del proyecto: `node server.js`
 2. Abrí http://localhost:8080 en esa misma compu.
-3. En **Organizar** ponés la medida del cartel, el fondo (un color o una imagen PNG, JPG o SVG), los textos y la clave del grupo.
+3. En **Organizar** ponés la medida del cartel y el grosor de las bandas (es un marco con un hueco en el medio para meter la cara; 0 si lo querés lleno), el fondo (un color o una imagen PNG, JPG o SVG), los textos y la clave del grupo.
 4. Tocás **Abrir link para el grupo**, después **Copiar mensaje**, y lo mandás al grupo (también se puede escanear el QR).
 5. Cuando terminen, **Cerrar link** o Ctrl+C en la consola. El link se cierra solo a las 48 horas (lo cambiás en Organizar).
 

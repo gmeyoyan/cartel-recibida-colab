@@ -34,7 +34,7 @@ const n1 = (v) => (Math.round(v * 10) / 10).toString().replace('.', ',');
 let nombre = ls.get('cartel.nombre') || '';
 let yo = { admin: false, configurado: true };
 let fotos = [];
-let cartel = { v: 1, rev: 0, titulo: 'Cartel de fotos', ancho: 100, alto: 70, fondo: { tipo: 'color', color: '#ffffff' }, textos: [] };
+let cartel = { v: 1, rev: 0, titulo: 'Cartel de fotos', ancho: 100, alto: 70, banda: 0, fondo: { tipo: 'color', color: '#ffffff' }, textos: [] };
 let est = null;      // diseño propio v4: { v: 4, id, cartel: {ancho, alto}, items: [...] }
 let modo = 'grupo';  // 'grupo' = tu diseño (fotos y textos) · 'base' = el cartel del organizador (sus textos)
 let sel = null;      // id del elemento elegido
@@ -45,7 +45,11 @@ const esFoto = (it) => it && it.tipo === 'foto';
 const items = () => (modo === 'base' ? cartel.textos : est.items);
 const item = (id) => items().find(i => i.id === id);
 const urlFoto = (archivo) => '/fotos/' + encodeURIComponent(archivo);
-const medidaActual = () => ({ ancho: cartel.ancho, alto: cartel.alto });
+// Medida del cartel: es un marco (bandas de `banda` cm en los cuatro lados, con un hueco en el medio); banda 0 = lleno.
+const medidaActual = () => ({ ancho: cartel.ancho, alto: cartel.alto, banda: cartel.banda });
+const mismaMedida = (m, a) => m.ancho === a.ancho && m.alto === a.alto && (+m.banda || 0) === (+a.banda || 0);
+const descMedida = (m) => `${n1(m.ancho)} × ${n1(m.alto)} cm` + (+m.banda > 0 ? ` con bandas de ${n1(m.banda)} cm` : ', sin hueco');
+const COLOR_HUECO = '#f2f2f2'; // el hueco en la imagen exportada y en el mapa
 
 // ================= Diseño v4 =================
 const nuevoDiseno = () => ({ v: 4, id: null, cartel: medidaActual(), items: [] });
@@ -63,7 +67,7 @@ function normalizarTexto(t) {
   return t;
 }
 function normalizar(d) {
-  d.cartel = { ancho: +d.cartel.ancho, alto: +d.cartel.alto };
+  d.cartel = { ancho: +d.cartel.ancho, alto: +d.cartel.alto, banda: Math.max(0, +d.cartel.banda || 0) };
   d.items = d.items.filter(i => i && isFinite(i.x) && isFinite(i.y) &&
     ((i.tipo === 'foto' && typeof i.src === 'string') || (i.tipo === 'texto' && typeof i.texto === 'string')));
   for (const it of d.items) {
@@ -91,7 +95,7 @@ const hist = { grupo: { d: [], r: [], act: null }, base: { d: [], r: [], act: nu
 const H = () => hist[modo];
 function instantanea() {
   return modo === 'base'
-    ? JSON.stringify({ ancho: cartel.ancho, alto: cartel.alto, textos: cartel.textos })
+    ? JSON.stringify({ ancho: cartel.ancho, alto: cartel.alto, banda: cartel.banda, textos: cartel.textos })
     : JSON.stringify({ cartel: est.cartel, items: est.items });
 }
 function reiniciarHistoria() { const h = H(); h.d = []; h.r = []; h.act = instantanea(); pintarHistoria(); }
@@ -109,8 +113,8 @@ function irHistoria(adelante) {
   h.act = desde.pop();
   const x = JSON.parse(h.act);
   if (modo === 'base') {
-    const cambiaMedida = x.ancho !== cartel.ancho || x.alto !== cartel.alto;
-    cartel.ancho = x.ancho; cartel.alto = x.alto; cartel.textos = x.textos;
+    const cambiaMedida = !mismaMedida(x, cartel);
+    cartel.ancho = x.ancho; cartel.alto = x.alto; cartel.banda = x.banda; cartel.textos = x.textos;
     if (window.organizar) organizar.alCambiar(cambiaMedida);
   } else {
     est.cartel = x.cartel; est.items = x.items; guardarLocal();
@@ -203,6 +207,7 @@ function pintarTitulo() {
 function aplicarCartel(c) {
   if (!c || !(c.ancho > 0) || !(c.alto > 0)) return;
   c.textos = (Array.isArray(c.textos) ? c.textos : []).filter(t => t && isFinite(t.x) && isFinite(t.y)).map(normalizarTexto);
+  c.banda = typeof c.banda === 'number' && c.banda >= 0 && c.banda < Math.min(c.ancho, c.alto) / 2 ? c.banda : 0;
   c.fondo = c.fondo && c.fondo.tipo === 'imagen' && c.fondo.archivo ? c.fondo : { tipo: 'color', color: esColor(c.fondo && c.fondo.color) ? c.fondo.color : '#ffffff' };
   cartel = c;
   pintarTitulo();
@@ -224,14 +229,22 @@ async function prepararCartel() {
 }
 
 // ---- Dibujo compartido (escenario, exportación, vista previa y mapa del PDF) ----
-function dibujarFondo(ctx, W, H) {
-  const f = cartel.fondo;
+// El fondo (color o imagen estirada) va solo en las bandas; el hueco se pinta con `hueco` (o queda transparente).
+function dibujarFondo(ctx, W, H, hueco) {
+  const f = cartel.fondo, b = cartel.banda * W / cartel.ancho;
+  ctx.save();
+  if (b > 0) {
+    ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(b, b, W - 2 * b, H - 2 * b);
+    ctx.clip('evenodd');
+  }
   ctx.fillStyle = f.tipo === 'color' ? f.color : '#ffffff';
   ctx.fillRect(0, 0, W, H);
   if (f.tipo === 'imagen') {
     if (imgFondo) ctx.drawImage(imgFondo, 0, 0, W, H);
     else { ctx.fillStyle = '#dddddd'; ctx.fillRect(0, 0, W, H); }
   }
+  ctx.restore();
+  if (b > 0 && hueco) { ctx.fillStyle = hueco; ctx.fillRect(b, b, W - 2 * b, H - 2 * b); }
 }
 const fuenteCss = (t, px) => { const f = FUENTES[t.fuente] || FUENTES.lilita; return `${f.peso} ${px}px "${f.n}"`; };
 let ctxMedir = null;
@@ -284,7 +297,7 @@ async function dibujarCartel(ladoPx, lista) {
   c.width = Math.max(1, Math.round(cartel.ancho * k)); c.height = Math.max(1, Math.round(cartel.alto * k));
   const ctx = c.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
-  dibujarFondo(ctx, c.width, c.height);
+  dibujarFondo(ctx, c.width, c.height, COLOR_HUECO);
   for (const t of cartel.textos) dibujarTexto(ctx, t, k);
   for (const it of (lista || est.items)) {
     if (esFoto(it)) dibujarFoto(ctx, it, k, await cargarImg(urlFoto(it.src)));
@@ -445,12 +458,28 @@ function centroVista() {
   for (let n = 0; n < 12 && items().some(i => Math.abs(i.x - x) < paso / 2 && Math.abs(i.y - y) < paso / 2); n++) { x += paso; y += paso; }
   return { x, y, v };
 }
+// Con marco: en la banda más cercana al centro de la vista, del ancho de la banda. Sin marco: al centro de la vista.
+function lugarEnBanda(nw, nh) {
+  const v = vistaCm(), b = cartel.banda, A = cartel.ancho, L = cartel.alto;
+  const dist = { arriba: v.y - b, abajo: L - b - v.y, izq: v.x - b, der: A - b - v.x };
+  const lado = Object.keys(dist).reduce((a, k) => (dist[k] < dist[a] ? k : a));
+  const horiz = lado === 'arriba' || lado === 'abajo';
+  // de través ocupa el 80 % del grosor de la banda
+  const w = Math.max(MIN_CM, horiz ? 0.8 * b * nw / nh : 0.8 * b), h = w * nh / nw;
+  let x = horiz ? v.x : (lado === 'izq' ? b / 2 : A - b / 2);
+  let y = horiz ? (lado === 'arriba' ? b / 2 : L - b / 2) : v.y;
+  const paso = Math.max(w, h) * 1.05;
+  for (let n = 0; n < 40 && items().some(i => Math.abs(i.x - x) < paso / 2 && Math.abs(i.y - y) < paso / 2); n++) { if (horiz) x += paso; else y += paso; }
+  x = clamp(x, w / 2, A - w / 2); y = clamp(y, h / 2, L - h / 2);
+  return { x, y, w };
+}
 async function ponerFoto(f) {
   if (modo !== 'grupo') return;
   const m = await medidasDe(f);
-  const c = centroVista();
-  const it = { id: uid(), tipo: 'foto', src: f.archivo, nw: m.w, nh: m.h, x: c.x, y: c.y,
-    w: Math.max(MIN_CM, anchoQueEntra(m.w, m.h, c.v.w * 0.45, c.v.h * 0.45)), rot: 0,
+  let lugar;
+  if (cartel.banda > 0) lugar = lugarEnBanda(m.w, m.h);
+  else { const c = centroVista(); lugar = { x: c.x, y: c.y, w: Math.max(MIN_CM, anchoQueEntra(m.w, m.h, c.v.w * 0.45, c.v.h * 0.45)) }; }
+  const it = { id: uid(), tipo: 'foto', src: f.archivo, nw: m.w, nh: m.h, x: lugar.x, y: lugar.y, w: lugar.w, rot: 0,
     crop: { l: 0, t: 0, r: 0, b: 0 }, flip: false };
   est.items.push(it);
   sel = null; seleccionar(it.id);
@@ -590,7 +619,7 @@ function pintarBase() {
   const r = dpr();
   let w = cartel.ancho * s * r, h = cartel.alto * s * r;
   const k = Math.min(1, MAX_CANVAS / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
-  const clave = [modo, cartel.rev, cartel.ancho, cartel.alto, w, h, claveFondo, modo === 'grupo' ? JSON.stringify(cartel.textos) : ''].join('|');
+  const clave = [modo, cartel.rev, cartel.ancho, cartel.alto, cartel.banda, w, h, claveFondo, modo === 'grupo' ? JSON.stringify(cartel.textos) : ''].join('|');
   if (clave === baseClave) return;
   cancelAnimationFrame(baseRaf);
   baseRaf = requestAnimationFrame(() => {
@@ -598,7 +627,12 @@ function pintarBase() {
     elBase.width = w; elBase.height = h;
     const ctx = elBase.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
-    dibujarFondo(ctx, w, h);
+    dibujarFondo(ctx, w, h, null);
+    if (cartel.banda > 0) { // borde del hueco, apenas marcado
+      const b = cartel.banda * w / cartel.ancho, r = dpr();
+      ctx.save(); ctx.setLineDash([6 * r, 5 * r]); ctx.lineWidth = 1.5 * r; ctx.strokeStyle = 'rgba(255,255,255,.75)';
+      ctx.strokeRect(b, b, w - 2 * b, h - 2 * b); ctx.restore();
+    }
     if (modo === 'grupo') { const kk = w / cartel.ancho; for (const t of cartel.textos) dibujarTexto(ctx, t, kk); }
   });
 }
@@ -686,6 +720,10 @@ function dibujarSeleccion() {
   elSel.style.left = px(it.x - b.w / 2); elSel.style.top = px(it.y - b.h / 2);
   elSel.style.width = px(b.w); elSel.style.height = px(b.h);
   elSel.style.transform = `rotate(${it.rot}deg)`;
+  // Si la manija de girar queda fuera de la vista (foto pegada al borde de arriba), va abajo.
+  elSel.classList.remove('rot-abajo');
+  const rs = elSel.getBoundingClientRect(), rw = elWrap.getBoundingClientRect();
+  if (rs.top - 44 < rw.top && rs.bottom + 44 < rw.bottom) elSel.classList.add('rot-abajo');
 }
 function seleccionar(id) {
   if (id === sel) return;
@@ -955,9 +993,9 @@ function revisarMedida() {
   const b = $('#aviso-medida');
   if (modo !== 'grupo' || !est) { b.hidden = true; return; }
   const m = est.cartel, a = medidaActual();
-  if (m.ancho === a.ancho && m.alto === a.alto) { b.hidden = true; return; }
+  if (mismaMedida(m, a)) { b.hidden = true; return; }
   if (!est.items.length) { est.cartel = a; guardarLocal(); b.hidden = true; return; }
-  $('#aviso-medida-txt').textContent = `Tu diseño es de un cartel de ${n1(m.ancho)} × ${n1(m.alto)} cm y ahora el cartel mide ${n1(a.ancho)} × ${n1(a.alto)} cm.`;
+  $('#aviso-medida-txt').textContent = `Tu diseño es de un cartel de ${descMedida(m)} y ahora el cartel es de ${descMedida(a)}.`;
   b.hidden = false;
 }
 function ajustarMedida() {
@@ -1069,7 +1107,7 @@ async function cargarPropuestas() {
   if (!lista.length) { const p = document.createElement('p'); p.className = 'vacio-prop'; p.textContent = 'Todavía nadie publicó. Armá la tuya en "Armar" y tocá "Publicar y guardar".'; g.appendChild(p); return; }
   for (const x of lista) {
     const med = x.medida && x.medida.ancho > 0 && x.medida.alto > 0 ? x.medida : medidaActual();
-    const anterior = med.ancho !== cartel.ancho || med.alto !== cartel.alto;
+    const anterior = !mismaMedida(med, cartel);
     const card = document.createElement('article'); card.className = 'prop';
     const url = '/propuestas/' + encodeURIComponent(x.archivo) + '?v=' + x.v;
     const a = document.createElement('a'); a.className = 'img'; a.href = url; a.target = '_blank'; a.rel = 'noopener';
@@ -1080,7 +1118,7 @@ async function cargarPropuestas() {
     const t = document.createElement('span'); t.textContent = haceCuanto(x.ts);
     info.append(n);
     if (x.mia) info.append(etiqueta('tuya'));
-    if (anterior) { const e = etiqueta('cartel anterior', 'anterior'); e.title = `Hecha para un cartel de ${n1(med.ancho)} × ${n1(med.alto)} cm`; info.append(e); }
+    if (anterior) { const e = etiqueta('cartel anterior', 'anterior'); e.title = `Hecha para un cartel de ${descMedida(med)}`; info.append(e); }
     info.append(t);
     const acc = document.createElement('div'); acc.className = 'acciones';
     const base = document.createElement('button'); base.className = 'btn'; base.textContent = x.mia ? 'Seguir editando' : 'Usar como base';

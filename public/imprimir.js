@@ -77,8 +77,19 @@ class PDF {
 function latin1(s) { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255; return b; }
 async function canvasAJpeg(c, q) { return new Uint8Array(await (await aBlob(c, 'image/jpeg', q)).arrayBuffer()); }
 
-// Dónde va cada foto: tercios del cartel (arriba/medio/abajo × izquierda/centro/derecha) y los cm.
+// Dónde va cada foto: con marco, en qué banda; sin marco, tercios del cartel. Siempre con los cm.
 function dondeVa(it) {
+  const cm = `(centro a ${n1(it.x)} cm del borde izq. y ${n1(it.y)} cm de arriba)`;
+  if (cartel.banda > 0) {
+    const d = { arriba: it.y, abajo: cartel.alto - it.y, izquierda: it.x, derecha: cartel.ancho - it.x };
+    const lado = Object.keys(d).reduce((a, k) => (d[k] < d[a] ? k : a));
+    if (d[lado] > cartel.banda) return `sobre el hueco ${cm}`;
+    if (lado === 'arriba' || lado === 'abajo') return `banda de ${lado}, a ${n1(it.x)} cm de la esquina izquierda ${cm}`;
+    return `banda ${lado}, a ${n1(it.y)} cm de la esquina de arriba ${cm}`;
+  }
+  return dondeVaTercios(it);
+}
+function dondeVaTercios(it) {
   const tx = it.x / cartel.ancho, ty = it.y / cartel.alto;
   const v = ty < 1 / 3 ? 'arriba' : ty > 2 / 3 ? 'abajo' : 'al medio';
   const h = tx < 1 / 3 ? 'a la izquierda' : tx > 2 / 3 ? 'a la derecha' : 'al centro';
@@ -165,7 +176,7 @@ async function armarPDF(claveP, progreso) {
   let p = pdf.pagina(papel.w, papel.h);
   const M = MARGEN_HOJA, AW = papel.w - 2 * M;
   pdf.texto(p, M, M + 0.6, 16, `${cartel.titulo || 'Cartel'} — fotos para imprimir`, true);
-  pdf.texto(p, M, M + 1.25, 9.5, `Imprimí al 100 % / tamaño real, sin "ajustar a la página". Papel: ${papel.n}. ${lista.length} foto${lista.length > 1 ? 's' : ''}. Cartel de ${n1(cartel.ancho)} × ${n1(cartel.alto)} cm.`, false, 0.2);
+  pdf.texto(p, M, M + 1.25, 9.5, `Imprimí al 100 % / tamaño real, sin "ajustar a la página". Papel: ${papel.n}. ${lista.length} foto${lista.length > 1 ? 's' : ''}. Cartel de ${descMedida(cartel)}.`, false, 0.2);
   // el mapa ocupa el ancho, salvo que el cartel sea muy alto
   let mw = AW, mh = mw * cartel.alto / cartel.ancho;
   const maxH = papel.h * 0.55;

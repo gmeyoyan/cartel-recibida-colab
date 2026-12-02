@@ -19,7 +19,7 @@ const organizar = (() => {
     if (enVuelo) { otraVez = true; return enVuelo; }
     enVuelo = (async () => {
       try {
-        const r = await api('PUT', '/api/cartel', { titulo: cartel.titulo, ancho: cartel.ancho, alto: cartel.alto, textos: cartel.textos.map(limpio), ...(extra || {}) });
+        const r = await api('PUT', '/api/cartel', { titulo: cartel.titulo, ancho: cartel.ancho, alto: cartel.alto, banda: cartel.banda, textos: cartel.textos.map(limpio), ...(extra || {}) });
         aplicarRespuesta(r, false);
         guardado('Guardado. El grupo lo ve en menos de un minuto.');
       } catch (e) { guardado('No se pudo guardar: ' + e.message, true); }
@@ -40,7 +40,8 @@ const organizar = (() => {
   // ---- 1. Cartel ----
   function pintarCartel() {
     if (document.activeElement !== $('#o-titulo')) $('#o-titulo').value = cartel.titulo || '';
-    $('#o-ancho').value = cartel.ancho; $('#o-alto').value = cartel.alto;
+    $('#o-ancho').value = cartel.ancho; $('#o-alto').value = cartel.alto; $('#o-banda').value = cartel.banda;
+    $('#o-aplicar-medida').disabled = true;
     pintarFondo();
   }
   function pintarFondo() {
@@ -52,27 +53,34 @@ const organizar = (() => {
   $('#o-titulo').addEventListener('input', (e) => { cartel.titulo = e.target.value.slice(0, 80); pintarTitulo(); programar(); });
   $('#o-titulo').addEventListener('change', () => { if (!cartel.titulo.trim()) { cartel.titulo = 'Cartel de fotos'; pintarCartel(); pintarTitulo(); } });
 
+  const leerCm = (sel) => Math.round(parseFloat(String($(sel).value).replace(',', '.')) * 100) / 100;
+  const medidaPedida = () => ({ ancho: leerCm('#o-ancho'), alto: leerCm('#o-alto'), banda: leerCm('#o-banda') });
   async function cambiarMedida() {
-    const a = Math.round(parseFloat(String($('#o-ancho').value).replace(',', '.')) * 100) / 100;
-    const l = Math.round(parseFloat(String($('#o-alto').value).replace(',', '.')) * 100) / 100;
-    if (!(a >= 10 && a <= 500 && l >= 10 && l <= 500)) { guardado('La medida tiene que estar entre 10 y 500 cm.', true); pintarCartel(); return; }
-    if (a === cartel.ancho && l === cartel.alto) return;
+    const m = medidaPedida(), a = m.ancho, l = m.alto, b = m.banda;
+    if (!(a >= 10 && a <= 500 && l >= 10 && l <= 500)) { guardado('La medida tiene que estar entre 10 y 500 cm.', true); return; }
+    const maxB = Math.floor((Math.min(a, l) / 2 - 1) * 100) / 100;
+    if (!(b >= 0 && b <= maxB)) { guardado(`El grosor de las bandas tiene que estar entre 0 y ${n1(maxB)} cm.`, true); return; }
+    if (mismaMedida(m, cartel)) { pintarCartel(); return; }
     let n = 0; try { n = (await api('GET', '/api/estado')).propuestas || 0; } catch {}
-    if (n && !confirm(`Ya hay ${n} propuesta${n > 1 ? 's' : ''} hecha${n > 1 ? 's' : ''} con ${n1(cartel.ancho)} × ${n1(cartel.alto)} cm. Van a quedar marcadas como "cartel anterior" y cada uno va a poder ajustar la suya. ¿Cambiar la medida igual?`)) { pintarCartel(); return; }
-    // Tus textos acompañan el cambio (se puede deshacer).
+    if (n && !confirm(`Ya hay ${n} propuesta${n > 1 ? 's' : ''} hecha${n > 1 ? 's' : ''} para el cartel de ${descMedida(cartel)}. Van a quedar marcadas como "cartel anterior" y cada uno va a poder ajustar la suya. ¿Cambiar la medida igual?`)) { pintarCartel(); return; }
+    // Tus textos acompañan el cambio de tamaño (se puede deshacer).
     const kx = a / cartel.ancho, ky = l / cartel.alto, k = Math.min(kx, ky);
     for (const t of cartel.textos) { t.x *= kx; t.y *= ky; t.tam = clamp(t.tam * k, MIN_TAM, MAX_TAM); }
-    cartel.ancho = a; cartel.alto = l;
-    vz = 1; guardar(); rearmarTodo(); pintarZoom();
+    cartel.ancho = a; cartel.alto = l; cartel.banda = b;
+    vz = 1; guardar(); rearmarTodo(); pintarZoom(); pintarCartel();
   }
-  $('#o-ancho').addEventListener('change', cambiarMedida);
-  $('#o-alto').addEventListener('change', cambiarMedida);
+  const marcarCambio = () => { $('#o-aplicar-medida').disabled = mismaMedida(medidaPedida(), cartel); };
+  for (const id of ['#o-ancho', '#o-alto', '#o-banda']) {
+    $(id).addEventListener('input', marcarCambio);
+    $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') cambiarMedida(); });
+  }
+  $('#o-aplicar-medida').addEventListener('click', cambiarMedida);
 
   async function fondoColor(color) {
     try {
       const r = cartel.fondo.tipo === 'imagen'
         ? await api('DELETE', '/api/cartel/fondo', { color })
-        : (await flush(), await api('PUT', '/api/cartel', { titulo: cartel.titulo, ancho: cartel.ancho, alto: cartel.alto, textos: cartel.textos.map(limpio), fondo: { tipo: 'color', color } }));
+        : (await flush(), await api('PUT', '/api/cartel', { titulo: cartel.titulo, ancho: cartel.ancho, alto: cartel.alto, banda: cartel.banda, textos: cartel.textos.map(limpio), fondo: { tipo: 'color', color } }));
       await aplicarRespuesta(r, false);
       guardado('Fondo guardado.');
     } catch (e) { guardado('No se pudo cambiar el fondo: ' + e.message, true); pintarFondo(); }

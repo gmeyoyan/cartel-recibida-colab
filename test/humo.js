@@ -180,18 +180,18 @@ async function main() {
     const llave = 'llave-de-prueba-123456', otra = 'otra-llave-distinta-999';
     const base = { nombre: 'Ana', llave, preview: dataURL(rojo) };
     assert.strictEqual((await pedir('POST', '/api/propuestas', { remoto: true, cookie, cuerpo: { ...base, diseno: { v: 4, items: [] } } })).status, 400);
-    const r = await pedir('POST', '/api/propuestas', { remoto: true, cookie, cuerpo: { ...base, diseno: { v: 4, cartel: { ancho: 60, alto: 40 }, items: [] } } });
+    const r = await pedir('POST', '/api/propuestas', { remoto: true, cookie, cuerpo: { ...base, diseno: { v: 4, cartel: { ancho: 60, alto: 40, banda: 8 }, items: [] } } });
     assert.strictEqual(r.status, 200, JSON.stringify(r.json));
     const { id } = r.json;
     const l = await pedir('GET', '/api/propuestas', { remoto: true, cookie, cabeceras: { 'X-Llave': llave } });
     const p = l.json.find((x) => x.id === id);
-    assert.deepStrictEqual(p.medida, { ancho: 60, alto: 40 });
+    assert.deepStrictEqual(p.medida, { ancho: 60, alto: 40, banda: 8 });
     assert.strictEqual(p.mia, true);
     assert.ok(!('llave' in p));
     const l2 = await pedir('GET', '/api/propuestas', { remoto: true, cookie, cabeceras: { 'X-Llave': otra } });
     assert.strictEqual(l2.json.find((x) => x.id === id).mia, false);
     const d = await pedir('GET', `/propuestas/${id}.json`, { remoto: true, cookie });
-    assert.deepStrictEqual(d.json.cartel, { ancho: 60, alto: 40 });
+    assert.deepStrictEqual(d.json.cartel, { ancho: 60, alto: 40, banda: 8 });
     assert.strictEqual((await pedir('DELETE', '/api/propuestas/' + id, { remoto: true, cookie, cabeceras: { 'X-Llave': otra } })).status, 403);
     assert.strictEqual((await pedir('DELETE', '/api/propuestas/' + id, { remoto: true, cookie, cabeceras: { 'X-Llave': llave } })).status, 200);
   });
@@ -200,12 +200,14 @@ async function main() {
     const c0 = (await pedir('GET', '/api/cartel', { remoto: true, cookie })).json;
     assert.strictEqual(c0.titulo, 'Cartel de fotos');
     assert.strictEqual(c0.rev, 1);
+    assert.deepStrictEqual([c0.ancho, c0.alto, c0.banda], [100, 70, 13]);
     assert.deepStrictEqual(c0.fondo, { tipo: 'color', color: '#f4efe6' });
     assert.strictEqual((await pedir('GET', '/api/cartel', { remoto: true })).status, 401);
     const t = { id: 't1', texto: 'Hola', fuente: 'anton', color: '#112233', x: 30, y: 10, tam: 5, rot: 0 };
     const ok = { titulo: 'Cumple', ancho: 60, alto: 40, textos: [t] };
     const malos = [
       { ...ok, ancho: 5 }, { ...ok, alto: 501 }, { ...ok, ancho: '60' },
+      { ...ok, banda: -1 }, { ...ok, banda: 19.5 }, { ...ok, banda: '5' },
       { ...ok, textos: [{ ...t, fuente: 'comic' }] }, { ...ok, textos: [{ ...t, color: 'red' }] },
       { ...ok, textos: [{ ...t, texto: 'x'.repeat(201) }] }, { ...ok, textos: Array(51).fill(t) },
       { ...ok, textos: [{ ...t, x: NaN }] }, { ...ok, fondo: { tipo: 'color', color: 'azul' } }, { ...ok, textos: 'no' },
@@ -214,23 +216,32 @@ async function main() {
     const r = await pedir('PUT', '/api/cartel', { cuerpo: { ...ok, fondo: { tipo: 'color', color: '#AABBCC' } } });
     assert.strictEqual(r.status, 200, JSON.stringify(r.json));
     assert.strictEqual(r.json.rev, 2);
+    assert.strictEqual(r.json.banda, 13); // sin banda en el pedido, se conserva si entra
     assert.deepStrictEqual(r.json.fondo, { tipo: 'color', color: '#aabbcc' });
     assert.deepStrictEqual(r.json.textos, [t]);
     assert.strictEqual((await pedir('GET', '/api/cartel', { remoto: true, cookie })).json.ancho, 60);
+    const b0 = await pedir('PUT', '/api/cartel', { cuerpo: { ...ok, banda: 0 } });
+    assert.strictEqual(b0.json.banda, 0);
+    const b19 = await pedir('PUT', '/api/cartel', { cuerpo: { ...ok, banda: 19 } });
+    assert.strictEqual(b19.status, 200, JSON.stringify(b19.json));
+    assert.strictEqual(b19.json.banda, 19);
+    const mal = await pedir('PUT', '/api/cartel', { cuerpo: { ...ok, banda: 20 } });
+    assert.strictEqual(mal.status, 400);
+    assert.match(mal.json.error, /grosor de las bandas/);
   });
 
   await prueba('cartel: fondo PNG, SVG con script 400, SVG con CSP sandbox', async () => {
     const azul = png(4, 3, [10, 20, 200]);
     const r = await pedir('POST', '/api/cartel/fondo', { cuerpo: { imagen: dataURL(azul) } });
     assert.strictEqual(r.status, 200, JSON.stringify(r.json));
-    assert.deepStrictEqual(r.json.fondo, { tipo: 'imagen', archivo: 'fondo-3.png' });
+    assert.deepStrictEqual(r.json.fondo, { tipo: 'imagen', archivo: 'fondo-5.png' });
     assert.strictEqual(r.json.ancho, 60);
-    const g = await pedir('GET', '/cartel/fondo-3.png', { remoto: true, cookie });
+    const g = await pedir('GET', '/cartel/fondo-5.png', { remoto: true, cookie });
     assert.strictEqual(g.status, 200);
     assert.ok(g.cuerpo.equals(azul));
     // Un PUT del cartel conserva la imagen de fondo
     const p = await pedir('PUT', '/api/cartel', { cuerpo: { titulo: 'Cumple', ancho: 60, alto: 40, textos: [] } });
-    assert.deepStrictEqual(p.json.fondo, { tipo: 'imagen', archivo: 'fondo-3.png' });
+    assert.deepStrictEqual(p.json.fondo, { tipo: 'imagen', archivo: 'fondo-5.png' });
     const malos = ['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>',
       '<svg><foreignObject></foreignObject></svg>', '<svg><a href="javascript:alert(1)"/></svg>', 'no es svg'];
@@ -241,7 +252,7 @@ async function main() {
     assert.strictEqual(s.status, 200);
     const archivo = s.json.fondo.archivo;
     assert.ok(/^fondo-\d+\.svg$/.test(archivo), archivo);
-    assert.ok(!fs.existsSync(path.join(datos, 'fondos', 'fondo-3.png')), 'el fondo anterior se borra');
+    assert.ok(!fs.existsSync(path.join(datos, 'fondos', 'fondo-5.png')), 'el fondo anterior se borra');
     const gs = await pedir('GET', '/cartel/' + archivo, { remoto: true, cookie });
     assert.strictEqual(gs.status, 200);
     assert.strictEqual(gs.headers['content-type'], 'image/svg+xml');

@@ -88,9 +88,9 @@ function sesionValida(t) {
 // ---- Cartel: medidas en cm, todo medido desde arriba a la izquierda ----
 const FUENTES = new Set(['lilita', 'anton', 'pacifico', 'fredoka', 'dmsans']);
 const CARTEL_INICIAL = {
-  v: 1, rev: 1, titulo: 'Cartel de fotos', ancho: 100, alto: 70,
+  v: 1, rev: 1, titulo: 'Cartel de fotos', ancho: 100, alto: 70, banda: 13,
   fondo: { tipo: 'color', color: '#f4efe6' },
-  textos: [{ id: 't1', texto: '¡Felicidades!', fuente: 'lilita', color: '#c8508a', x: 50, y: 9, tam: 9, rot: 0 }],
+  textos: [{ id: 't1', texto: '¡Felicidades!', fuente: 'lilita', color: '#c8508a', x: 50, y: 6.5, tam: 9, rot: 0 }],
 };
 let cartel = null; // se carga más abajo, cuando ya están las funciones de validación
 
@@ -105,6 +105,15 @@ function validarCartel(b, fondoActual) {
   if (!b || typeof b !== 'object') throw new ErrorCliente(400, 'Cartel inválido');
   const ancho = numero(b.ancho, 10, 500, 'Ancho');
   const alto = numero(b.alto, 10, 500, 'Alto');
+  // banda: grosor del marco (cm), igual en los cuatro lados; 0 = cartel lleno, sin hueco.
+  const maxBanda = Math.floor((Math.min(ancho, alto) / 2 - 1) * 100) / 100;
+  let banda;
+  if (b.banda === undefined) {
+    const actual = cartel ? cartel.banda : CARTEL_INICIAL.banda;
+    banda = typeof actual === 'number' && actual >= 0 && actual <= maxBanda ? actual : 0;
+  } else if (typeof b.banda !== 'number' || !Number.isFinite(b.banda) || b.banda < 0 || b.banda > maxBanda) {
+    throw new ErrorCliente(400, `El grosor de las bandas tiene que estar entre 0 y ${String(maxBanda).replace('.', ',')} cm`);
+  } else banda = Math.round(b.banda * 100) / 100;
   if (!Array.isArray(b.textos) || b.textos.length > 50) throw new ErrorCliente(400, 'Puede haber hasta 50 textos');
   const ids = new Set();
   const textos = b.textos.map((t, i) => {
@@ -128,7 +137,7 @@ function validarCartel(b, fondoActual) {
   const fondoOk = fondo && ((fondo.tipo === 'color' && esColor(fondo.color)) ||
     (fondo.tipo === 'imagen' && /^fondo-\d+\.(png|jpg|webp|svg)$/.test(fondo.archivo || '')));
   if (!fondoOk) fondo = { ...CARTEL_INICIAL.fondo };
-  return { v: 1, rev: cartel ? cartel.rev : 1, titulo: limpiar(b.titulo, 80) || 'Cartel de fotos', ancho, alto, fondo, textos };
+  return { v: 1, rev: cartel ? cartel.rev : 1, titulo: limpiar(b.titulo, 80) || 'Cartel de fotos', ancho, alto, banda, fondo, textos };
 }
 function guardarCartel(nuevo) {
   const viejo = cartel.fondo;
@@ -399,7 +408,7 @@ async function manejar(req, res) {
     if (M === 'PUT' && p === '/api/cartel') {
       const b = await leerJSONCuerpo(req, 1e6);
       const c = guardarCartel(validarCartel(b, cartel.fondo));
-      console.log(`[cartel] guardado (rev ${c.rev}, ${c.ancho}×${c.alto} cm, ${c.textos.length} textos)`);
+      console.log(`[cartel] guardado (rev ${c.rev}, ${c.ancho}×${c.alto} cm, banda ${c.banda} cm, ${c.textos.length} textos)`);
       return json(res, 200, c);
     }
     if (M === 'POST' && p === '/api/cartel/fondo') {
@@ -510,7 +519,10 @@ async function manejar(req, res) {
         if (llave.length < 16) return json(res, 400, { error: 'Falta la llave' });
         const mc = b.diseno && typeof b.diseno === 'object' && b.diseno.cartel;
         let medida;
-        try { medida = { ancho: numero(mc && mc.ancho, 10, 500, 'Ancho'), alto: numero(mc && mc.alto, 10, 500, 'Alto') }; }
+        try {
+          medida = { ancho: numero(mc && mc.ancho, 10, 500, 'Ancho'), alto: numero(mc && mc.alto, 10, 500, 'Alto') };
+          medida.banda = mc.banda === undefined ? 0 : numero(mc.banda, 0, Math.min(medida.ancho, medida.alto) / 2, 'Banda');
+        }
         catch { return json(res, 400, { error: 'Al diseño le falta la medida del cartel' }); }
         const diseno = JSON.stringify(b.diseno);
         if (diseno.length > 500000) return json(res, 400, { error: 'Diseño demasiado grande' });
