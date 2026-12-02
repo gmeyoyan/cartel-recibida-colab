@@ -1,6 +1,6 @@
 # Cartel recibida colab
 
-Para armar entre todos un cartel con fotos para un evento (un cumple, una graduación, una despedida). El que organiza corre esto en su compu, define el cartel (medida, fondo y textos), pone una clave y le pasa un link al grupo. Cada uno sube fotos, arma su versión del cartel y la publica. Al final se elige una y se imprimen las fotos al tamaño justo para pegarlas.
+Una app para armar entre todos un cartel con fotos para una recibida (u otra cosa!). El que organiza corre esto en su compu, define un template para el cartel con medidas, pone una clave y le pasa un link al grupo. Cada uno puede subir fotos (que los demas tambien pueden ver y usar), arma su versión del cartel y la publica. Al final se elige una y se arma automaticamente un pdf con las fotos al tamaño justo para imprimir y pegar.
 
 ## Qué necesitás
 
